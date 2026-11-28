@@ -49,6 +49,7 @@ def account_of(user) -> AccountType:
     return AccountType(
         username=user.username,
         email=user.email,
+        phone=user.phone,
         pending_email=account.pending_email(user),
         mfa_enabled=user_has_mfa(user),
         mfa_required=user_requires_mfa(user),
@@ -183,8 +184,8 @@ class UserMutation:
     # ===========================================
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
-    def update_username(self, info: Info, username: str) -> AccountType:
-        return account_of(account.update_username(info.context["request"].user, username))
+    def update_profile(self, info: Info, username: str, phone: str) -> AccountType:
+        return account_of(account.update_profile(info.context["request"].user, username, phone))
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
     def change_password(self, info: Info, current_password: str, new_password: str, password_confirmation: str) -> TokenType:

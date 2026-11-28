@@ -6,7 +6,7 @@ from django.contrib.auth.models import Group
 
 from authUser.services.tokens import generate_tokens
 
-ME = "query { me { username email pendingEmail mfaEnabled mfaRequired } }"
+ME = "query { me { username email phone pendingEmail mfaEnabled mfaRequired } }"
 
 
 @pytest.fixture
@@ -29,15 +29,17 @@ def login(client, password="Password123!"):
 def test_me_needs_a_login(graphql_client, verified_user):
     assert run(graphql_client, ME).errors
     me = run(graphql_client, ME, verified_user).data["me"]
-    assert me == {"username": "bob", "email": "bob@test.com", "pendingEmail": None, "mfaEnabled": False, "mfaRequired": False}
+    assert me == {"username": "bob", "email": "bob@test.com", "phone": "", "pendingEmail": None, "mfaEnabled": False, "mfaRequired": False}
 
 
 @pytest.mark.django_db
-def test_update_username(graphql_client, verified_user, django_user_model):
+def test_update_profile(graphql_client, verified_user, django_user_model):
     django_user_model.objects.create_user(username="alice", email="alice@test.com", password="x")
-    query = "mutation($u: String!) { updateUsername(username: $u) { username } }"
-    assert run(graphql_client, query, verified_user, {"u": "Alice"}).errors
-    assert run(graphql_client, query, verified_user, {"u": "bobby"}).data["updateUsername"]["username"] == "bobby"
+    query = "mutation($u: String!, $p: String!) { updateProfile(username: $u, phone: $p) { username phone } }"
+    assert run(graphql_client, query, verified_user, {"u": "Alice", "p": ""}).errors
+    assert run(graphql_client, query, verified_user, {"u": "bobby", "p": "call me"}).errors
+    result = run(graphql_client, query, verified_user, {"u": "bobby", "p": " +33 6 12  34 56 78 "}).data["updateProfile"]
+    assert result == {"username": "bobby", "phone": "+33 6 12 34 56 78"}
 
 
 @pytest.mark.django_db

@@ -1,4 +1,6 @@
-"""« Mon compte » of the shop: the logged-in user changes his name, e-mail, password and MFA."""
+"""« Mon compte » of the shop: the logged-in user changes his name, phone, e-mail, password and MFA."""
+import re
+
 from allauth.account.adapter import get_adapter
 from allauth.account.forms import ChangePasswordForm
 from allauth.account.models import EmailAddress
@@ -17,7 +19,14 @@ def pending_email(user):
     return address.email if address else None
 
 
-def update_username(user, username):
+def clean_phone(phone):
+    phone = " ".join((phone or "").split())
+    if len(phone) > 30 or (phone and not re.fullmatch(r"\+?[0-9 .()-]{6,}", phone)):
+        raise Exception("Enter a valid phone number")
+    return phone
+
+
+def update_profile(user, username, phone):
     username = (username or "").strip()
     try:
         User._meta.get_field("username").run_validators(username)
@@ -26,7 +35,8 @@ def update_username(user, username):
     if not username or User.objects.filter(username__iexact=username).exclude(pk=user.pk).exists():
         raise Exception("Username already in use")
     user.username = username
-    user.save(update_fields=["username", "updated_at"])
+    user.phone = clean_phone(phone)
+    user.save(update_fields=["username", "phone", "updated_at"])
     return user
 
 
