@@ -71,3 +71,14 @@ def test_checkout_refuses_missing_contact(user, cart):
         CheckoutService.checkout(uuid.uuid4(), CustomerDTO("", "Jean", "", "", "", ""), user=user)
     assert "e-mail" in error.value.messages[0]
     assert not Order.objects.exists()
+
+
+def test_logged_in_checkout_takes_the_browser_cart(user, cart, product):
+    browser = Cart.objects.create(session_key="browser", is_active=True)
+    CartItem.objects.create(cart=browser, product=product, quantity=1, unit_price=7, config_hash="h")
+    order = CheckoutService.checkout(uuid.uuid4(), CUSTOMER, user=user, session_key="browser")
+    assert (order.user, order.total_price) == (user, 7)
+    browser.refresh_from_db()
+    cart.refresh_from_db()
+    # the browser cart became the order, the cart attached to the account is untouched
+    assert not browser.is_active and cart.is_active

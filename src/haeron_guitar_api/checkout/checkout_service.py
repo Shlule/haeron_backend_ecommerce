@@ -36,7 +36,11 @@ class CheckoutService:
         CheckoutService._check_customer(customer)
 
         carts = Cart.objects.select_for_update().filter(is_active=True)
-        cart = carts.filter(user=user).first() if user else carts.filter(session_key=session_key, user__isnull=True).first()
+        # the browser cart (its key) when there is one, even for a logged-in customer : the order is then his
+        if session_key:
+            cart = carts.filter(session_key=session_key, user__isnull=True).first()
+        else:
+            cart = carts.filter(user=user).first()
         items = list(cart.cart_items.select_related("product")) if cart else []
         if not items:
             raise ValidationError("Votre panier est vide.")
