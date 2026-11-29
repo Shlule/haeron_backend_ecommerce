@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from ..models import Order, Payment, Product
 from ..order.item_summary import summarize
-from ..order.order_emails import OrderEmails
+from ..order.order_emails import OrderEmails, payment_link
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,10 @@ class PaymentService:
         if order is None:
             raise ValidationError("Commande introuvable.")
         if order.status != "pending":
-            raise ValidationError("Cette commande est déjà payée." if order.status != "cancelled" else "Cette commande est annulée.")
+            raise ValidationError({
+                "awaiting_validation": "Cette commande attend encore notre validation : le lien de paiement vous sera envoyé par e-mail.",
+                "cancelled": "Cette commande est annulée.",
+            }.get(order.status, "Cette commande est déjà payée."))
         items = list(order.order_items.order_by("pk"))
         if not items or not order.total_price:
             raise ValidationError("Cette commande n'a rien à payer.")
@@ -116,7 +119,7 @@ class PaymentService:
     def payment_link(order):
         """Link to give the customer : the order page of the shop, which opens a new Stripe page right away.
         A Stripe page itself expires after 24 hours, this link does not."""
-        return f"{SHOP_URL}/commande/{order.uuid}?payer=1"
+        return payment_link(order)
 
     @staticmethod
     def send_payment_link(order_uuid):

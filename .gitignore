@@ -15,6 +15,5 @@ jwt-private.pem
 jwt-public.pem
 keys/
 
-setup_preconfig/
 staut-vente.zip
 pour_claude

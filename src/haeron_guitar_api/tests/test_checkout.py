@@ -38,7 +38,7 @@ def test_checkout_create_order(user, cart):
     order = CheckoutService.checkout(uuid.uuid4(), CUSTOMER, user=user)
 
     assert order.user == user
-    assert order.status == "pending"
+    assert order.status == "awaiting_validation"
     assert (order.email, order.city, order.country) == ("jean@example.com", "Paris", "FR")
     assert order.total_price == 20
     assert order.order_items.get().quantity == 2

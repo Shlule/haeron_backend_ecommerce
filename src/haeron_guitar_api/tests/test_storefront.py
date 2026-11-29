@@ -149,7 +149,7 @@ def test_place_order_closes_the_cart(case):
     key = cart["cartKey"]
     idempotency = "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
     order = run(ORDER, input={**CUSTOMER, "idempotencyKey": idempotency, "cartKey": key}).data["placeOrder"]
-    assert (order["status"], order["total"], order["items"][0]["quantity"]) == ("pending", 30, 2)
+    assert (order["status"], order["total"], order["items"][0]["quantity"]) == ("awaiting_validation", 30, 2)
     assert len(order["reference"]) == 8
     # same key : same order, the cart is now empty
     again = run(ORDER, input={**CUSTOMER, "idempotencyKey": idempotency, "cartKey": key}).data["placeOrder"]

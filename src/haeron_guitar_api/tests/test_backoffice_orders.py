@@ -22,7 +22,11 @@ def order(starlight):  # noqa: F811
     dto = createCartItemDTO(product_id=s["product"].uuid, configuration=s["configuration"](s["alu"], s["blue"]))
     CartItemService.add_item(dto, session_key="guest")
     customer = CustomerDTO("jean@example.com", "Jean", "Dupont", "1 rue de la Paix", "75002", "Paris")
-    return CheckoutService.checkout(uuid.uuid4(), customer, session_key="guest")
+    order = CheckoutService.checkout(uuid.uuid4(), customer, session_key="guest")
+    # validated by us : it waits for its payment
+    order.status = "pending"
+    order.save(update_fields=["status"])
+    return order
 
 
 def test_orders_list_and_search(staff, order):  # noqa: F811
