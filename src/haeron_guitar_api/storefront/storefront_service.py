@@ -7,7 +7,7 @@ from ..cartItem.cartItem_dto import createCartItemDTO
 from ..cartItem.cartItem_service import CartItemService
 from ..checkout.checkout_dto import CustomerDTO
 from ..checkout.checkout_service import CheckoutService
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 
 from ..models import Cart, CartItem, ComponentCompatibility, Order, OrderItem, Product
 from ..order.shipping import serialize_shipment
@@ -117,7 +117,8 @@ class StorefrontService:
             idempotency_key,
             customer,
             user=user if logged_in else None,
-            session_key=None if logged_in else cart_key,
+            # the shop keeps the cart of the browser, logged in or not
+            session_key=cart_key,
             accepted_at=timezone.now(),
             partner_code=partner_code,
         )
@@ -136,6 +137,14 @@ class StorefrontService:
         # the uuid is only known by the customer (returned at checkout) : it is enough to show the confirmation
         lines = Prefetch("order_items", queryset=OrderItem.objects.order_by("pk"))
         return Order.objects.prefetch_related(lines).filter(uuid=order_uuid).first()
+
+    @staticmethod
+    def customer_orders(user):
+        """Orders of « Mon compte », newest first : the ones placed logged in, and the ones placed as a guest with
+        his e-mail (an address he confirmed, he could not log in otherwise)."""
+        lines = Prefetch("order_items", queryset=OrderItem.objects.order_by("pk"))
+        mine = Q(user=user) | Q(user__isnull=True, email__iexact=user.email)
+        return Order.objects.prefetch_related(lines).filter(mine).order_by("-created_at")
 
     @staticmethod
     def serialize_order(order):

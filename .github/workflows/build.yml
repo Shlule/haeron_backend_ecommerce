@@ -5,32 +5,61 @@ on:
     branches:
       - main
       - dev
+  # tests only (no image) on a pull request
+  pull_request:
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-# TODO - a ajouter quenad tout les tests seront operationnel
-#   tests:
-#     runs-on: ubuntu-latest
+  tests:
+    runs-on: ubuntu-latest
 
-#     steps:
-#       - uses: actions/checkout@v4
+    # the tests need a real Postgres ; Vault is replaced by a fake (src/haeron_guitar_api/tests/security/vault/conftest.py)
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: haeron
+          POSTGRES_PASSWORD: haeron
+          POSTGRES_DB: haeron
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
-#       - name: Install uv
-#         uses: astral-sh/setup-uv@v6
+    # values for the tests only, nothing of the production
+    env:
+      SECRET_KEY: ci-only-not-a-secret-just-for-the-tests
+      STRIPE_SECRET_KEY: sk_test_ci
+      DB_NAME: haeron
+      DB_USER: haeron
+      DB_PASSWORD: haeron
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      VAULT_DOMAIN_ROOT: part-model
+      VAULT_BATCH_ROOT: batch
 
-#       - name: Setup Python
-#         run: uv python install 3.12
+    steps:
+      - uses: actions/checkout@v4
 
-#       - name: Install dependencies
-#         run: uv sync --frozen
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
 
-#       - name: Run tests
-#         run: uv run pytest
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run tests
+        run: uv run pytest
 
   build:
+    # the image is built only when the tests pass
+    needs: tests
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
     steps:

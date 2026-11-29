@@ -9,6 +9,7 @@ from allauth.account.models import EmailAddress
 from django.core.exceptions import ValidationError
 
 from .roles import Roles
+from .account import clean_phone
 from ..dto import SignupDTO
 
 logger = logging.getLogger(__name__)
@@ -16,7 +17,7 @@ User = get_user_model()
 
 
 def verify_email_password(request, dto: SignupDTO):
-    if User.objects.filter(username=dto.email).exists():
+    if User.objects.filter(username__iexact=dto.user_name).exists():
         raise Exception("Username already in use")
 
     if dto.password != dto.password_confirmation:
@@ -47,6 +48,7 @@ def signup_customer(request, dto: SignupDTO):
 
     user.username = dto.user_name
     user.email = adapter.clean_email(dto.email)
+    user.phone = clean_phone(dto.phone)
     user.set_password(dto.password)
     user.save()
     user.groups.add(customer_group)
@@ -72,6 +74,7 @@ def signup_user_with_role(request, dto: SignupDTO, role_p:str = None) -> bool:
 
     user.username = dto.user_name
     user.email = adapter.clean_email(dto.email)
+    user.phone = clean_phone(dto.phone)
     user.set_password(dto.password)
     user.save()
     user.groups.add(group)

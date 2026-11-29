@@ -166,6 +166,10 @@ ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
 # French e-mails: authUser/templates/account/email
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "Haeron Guitars · "
 ACCOUNT_SIGNUP_FIELDS = ["username*", "email*", "email2*", "password1*", "password2*"]
+# new orders wait for our validation : this internal address is told of each one (empty : nobody is told)
+ORDERS_NOTIFY_EMAIL = config('ORDERS_NOTIFY_EMAIL', default='')
+# back-office address, for the link of that e-mail
+BACKOFFICE_URL = config('BACKOFFICE_URL', default='http://localhost:3001').rstrip('/')
 ACCOUNT_CONFIRM_EMAIL_REDIRECT_URL = config('ACCOUNT_CONFIRM_EMAIL_REDIRECT_URL', default='http://localhost:3000/auth/login')
 
 

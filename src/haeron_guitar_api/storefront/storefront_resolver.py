@@ -5,6 +5,8 @@ import strawberry
 from django.core.exceptions import ValidationError
 from strawberry.scalars import JSON
 
+from authUser.permission.permission import IsAuthenticated
+
 from ..checkout.checkout_dto import CustomerDTO
 from ..partners import partner_service
 from ..payments.payment_service import PaymentService
@@ -46,6 +48,10 @@ class StorefrontQuery:
     def shop_partner_code(self, code: str) -> Optional[JSON]:
         """Discount of a partner code, or null when the code does not work (checked before placing the order)."""
         return partner_service.public_code(code)
+
+    @strawberry.field(permission_classes=[IsAuthenticated])
+    def shop_my_orders(self, info: strawberry.Info) -> JSON:
+        return [StorefrontService.serialize_order(order) for order in StorefrontService.customer_orders(_user(info))]
 
     @strawberry.field
     def shop_order(self, order_id: UUID) -> Optional[JSON]:

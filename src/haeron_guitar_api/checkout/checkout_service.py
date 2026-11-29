@@ -5,6 +5,7 @@ from django.core.validators import validate_email
 from django.db import transaction
 
 from ..models import Cart, Order, OrderItem
+from ..order.order_emails import OrderEmails
 from ..partners import partner_service
 from .checkout_dto import CustomerDTO
 
@@ -22,7 +23,7 @@ class CheckoutService:
     @staticmethod
     @transaction.atomic
     def checkout(idempotency_key, customer: CustomerDTO, user=None, session_key=None, accepted_at=None, partner_code=""):
-        """Turns the active cart into a pending order (waiting for the payment) and closes the cart.
+        """Turns the active cart into an order waiting for our validation (then the payment link) and closes the cart.
         accepted_at : when the customer accepted the CGV and the colour terms, kept on the order as proof.
         partner_code : code of a partner (typed or from its link), gives its discount (see partners/partner_service.py)."""
         if not user and not session_key:
@@ -36,7 +37,11 @@ class CheckoutService:
         CheckoutService._check_customer(customer)
 
         carts = Cart.objects.select_for_update().filter(is_active=True)
-        cart = carts.filter(user=user).first() if user else carts.filter(session_key=session_key, user__isnull=True).first()
+        # the browser cart (its key) when there is one, even for a logged-in customer : the order is then his
+        if session_key:
+            cart = carts.filter(session_key=session_key, user__isnull=True).first()
+        else:
+            cart = carts.filter(user=user).first()
         items = list(cart.cart_items.select_related("product")) if cart else []
         if not items:
             raise ValidationError("Votre panier est vide.")
@@ -44,7 +49,7 @@ class CheckoutService:
         order = Order.objects.create(
             user=user,
             idempotency_key=idempotency_key,
-            status="pending",
+            status="awaiting_validation",
             email=customer.email.strip(),
             first_name=customer.first_name.strip(),
             last_name=customer.last_name.strip(),
@@ -86,6 +91,9 @@ class CheckoutService:
         cart.is_active = False
         cart.save(update_fields=["is_active"])
 
+        # the customer knows we check the order first, the workshop knows there is one to check
+        OrderEmails.after_commit(OrderEmails.received, order.pk)
+        OrderEmails.after_commit(OrderEmails.to_validate, order.pk)
         return order
 
     @staticmethod

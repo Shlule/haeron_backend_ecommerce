@@ -420,6 +420,8 @@ class Order(models.Model):
     status = models.CharField(
         max_length=30,
         choices=[
+            # placed by the customer : we check it before sending the payment link (see order/order_service.py)
+            ("awaiting_validation", "Awaiting validation"),
             ("pending", "Pending"),
             ("paid", "Paid"),
             ("processing", "Processing"),

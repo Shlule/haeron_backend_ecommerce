@@ -440,6 +440,16 @@ def _send_payment_link(order_id: uuid.UUID) -> JSON:
     return _production(lambda: PaymentService.send_payment_link(order_id))
 
 
+def _validate_order(order_id: uuid.UUID) -> JSON:
+    """Order checked : the customer gets the payment link."""
+    return _production(lambda: OrderService.validate(order_id))
+
+
+def _refuse_order(order_id: uuid.UUID, message: str) -> JSON:
+    """Order we will not make : cancelled, and the customer gets this message."""
+    return _production(lambda: OrderService.refuse(order_id, message))
+
+
 def _ship_order(
     order_id: uuid.UUID, carrier: str, tracking_number: str = "", tracking_url: str = "", notify: bool = True
 ) -> JSON:
@@ -1188,6 +1198,8 @@ _add_mutation("catalogue_link", _catalogue_link)
 _add_mutation("catalogue_unlink", _catalogue_unlink)
 _add_mutation("send_payment_link", _send_payment_link)
 _add_mutation("ship_order", _ship_order)
+_add_mutation("validate_order", _validate_order)
+_add_mutation("refuse_order", _refuse_order)
 _mutation_fields["add_history_event"] = strawberry.mutation(resolver=_add_history_event)
 _mutation_fields["delete_history_event"] = strawberry.mutation(resolver=_delete_history_event)
 _mutation_fields["set_production_status"] = strawberry.mutation(resolver=_set_production_status)

@@ -97,3 +97,60 @@ def test_shipping_is_checked(staff, order, emails):  # noqa: F811
     assert "Transporteur inconnu" in ship(staff, order, carrier="pigeon").errors[0].message
     assert "adresse web" in ship(staff, order, carrier="other", url="pas un lien").errors[0].message
     assert run_shop(SHOP_ORDER, id=str(order.uuid)).data["shopOrder"]["shipment"] is None
+
+
+VALIDATE = "mutation ($id: UUID!) { backoffice { validateOrder(orderId: $id) } }"
+REFUSE = "mutation ($id: UUID!, $message: String!) { backoffice { refuseOrder(orderId: $id, message: $message) } }"
+
+
+@pytest.fixture
+def placed(starlight, emails, settings):  # noqa: F811
+    """A new order, as the shop places it : it waits for our validation."""
+    settings.ORDERS_NOTIFY_EMAIL = "atelier@haeron.test"
+    s = starlight
+    cart = run_shop(
+        "mutation ($input: AddToCartInput!) { addToCart(input: $input) }",
+        input={"productId": str(s["product"].uuid), "configuration": s["configuration"](s["alu"], s["blue"])},
+    ).data["addToCart"]
+    order = run_shop(
+        "mutation ($input: PlaceOrderInput!) { placeOrder(input: $input) }",
+        input={"idempotencyKey": "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "cartKey": cart["cartKey"],
+               "email": "jean@example.com", "firstName": "Jean", "lastName": "Dupont", "address": "1 rue de la Paix",
+               "postalCode": "75002", "city": "Paris", "country": "FR", "phone": "",
+               "acceptedTerms": True, "acceptedColourTerms": True},
+    ).data["placeOrder"]
+    return order
+
+
+def test_a_new_order_waits_for_our_validation(placed, emails, stripe_api):  # noqa: F811
+    assert placed["status"] == "awaiting_validation"
+    assert [mail.to for mail in emails] == [["jean@example.com"], ["atelier@haeron.test"]]
+    assert "Vous ne payez rien avant cette validation" in emails[0].body
+    assert f"/commandes/{placed['id']}" in emails[1].body and "Matière alu" in emails[1].body
+    # no Stripe page before the validation
+    assert "validation" in run_shop(PAY, id=placed["id"]).errors[0].message
+    stripe_api["create"].assert_not_called()
+
+
+def test_validated_order_gets_the_payment_link(staff, placed, emails, stripe_api):  # noqa: F811
+    emails.clear()
+    sheet = run_staff(VALIDATE, staff, id=placed["id"]).data["backoffice"]["validateOrder"]
+    assert sheet["status"] == "pending" and sheet["paymentLink"].endswith(f"/commande/{placed['id']}?payer=1")
+    assert len(emails) == 1 and emails[0].to == ["jean@example.com"]
+    assert "validée" in emails[0].subject and sheet["paymentLink"] in emails[0].body
+    assert run_staff(VALIDATE, staff, id=placed["id"]).errors  # only once
+
+    stripe_api["create"].return_value = {"id": "cs_test_1", "url": "https://checkout.stripe.com/x", "amount_total": 29000}
+    assert run_shop(PAY, id=placed["id"]).data["payOrder"] == "https://checkout.stripe.com/x"
+
+
+def test_refused_order_gets_our_message(staff, placed, emails):  # noqa: F811
+    emails.clear()
+    assert run_staff(REFUSE, staff, id=placed["id"], message="  ").errors
+    message = "Le bleu n'existe plus sur ce corps.\n\nNous pouvons vous proposer le vert <foncé>."
+    sheet = run_staff(REFUSE, staff, id=placed["id"], message=message).data["backoffice"]["refuseOrder"]
+    assert sheet["status"] == "cancelled"
+    assert len(emails) == 1 and emails[0].to == ["jean@example.com"]
+    assert message in emails[0].body
+    assert "vert &lt;foncé&gt;" in emails[0].alternatives[0][0]
+    assert run_staff(REFUSE, staff, id=placed["id"], message=message).errors  # already cancelled

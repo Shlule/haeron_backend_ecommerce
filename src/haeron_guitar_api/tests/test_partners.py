@@ -11,6 +11,7 @@ from haeron_guitar_api.cartItem.cartItem_dto import createCartItemDTO
 from haeron_guitar_api.cartItem.cartItem_service import CartItemService
 from haeron_guitar_api.checkout.checkout_dto import CustomerDTO
 from haeron_guitar_api.checkout.checkout_service import CheckoutService
+from haeron_guitar_api.order.order_service import OrderService
 from haeron_guitar_api.models import Partner, Payment
 from haeron_guitar_api.payments.payment_service import PaymentService
 
@@ -130,6 +131,7 @@ def test_das2_above_1200_euros_a_year(staff):  # noqa: F811
 def test_stripe_takes_the_discount_off(staff, starlight):  # noqa: F811
     save(staff, discountPercent="5")
     order = place(starlight, code="MARTIN")
+    OrderService.validate(order.uuid)
     with (
         mock.patch("stripe.checkout.Session.create") as create,
         mock.patch("stripe.Coupon.create", return_value={"id": "coupon_1"}) as coupon,

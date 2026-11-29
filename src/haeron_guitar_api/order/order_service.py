@@ -12,6 +12,8 @@ from .order_emails import OrderEmails
 from .shipping import CARRIERS, carrier_options, serialize_shipment
 
 STATUSES = dict(Order._meta.get_field("status").choices)
+STATUS_LABELS = {"awaiting_validation": "en attente de validation", "pending": "validée", "paid": "payée",
+                 "processing": "en fabrication", "shipped": "expédiée", "completed": "livrée", "cancelled": "annulée"}
 
 
 class OrderService:
@@ -124,9 +126,42 @@ class OrderService:
         if status == "paid":
             # paid outside Stripe (transfer, cash) : the money still shows in the finances
             PaymentService.record_manual(order)
-            if previous == "pending":
+            if previous in ("awaiting_validation", "pending"):
                 OrderEmails.after_commit(OrderEmails.confirmation, order.pk)
         return OrderService.detail(order_uuid)
+
+    @staticmethod
+    @transaction.atomic
+    def validate(order_uuid):
+        """Order checked by us : it waits for its payment and the customer gets the payment link."""
+        order = OrderService._awaiting(order_uuid, ["awaiting_validation"])
+        order.status = "pending"
+        order.save(update_fields=["status"])
+        OrderEmails.after_commit(OrderEmails.validated, order.pk)
+        return OrderService.detail(order_uuid)
+
+    @staticmethod
+    @transaction.atomic
+    def refuse(order_uuid, message):
+        """Order we cannot make : cancelled, and the customer gets our message (why, what he could order instead)."""
+        message = (message or "").strip()
+        if not message:
+            raise ValidationError("Écrivez le message envoyé au client.")
+        order = OrderService._awaiting(order_uuid, ["awaiting_validation", "pending"])
+        ProductionService.release_order(order)
+        order.status = "cancelled"
+        order.save(update_fields=["status"])
+        OrderEmails.after_commit(OrderEmails.refused, order.pk, message)
+        return OrderService.detail(order_uuid)
+
+    @staticmethod
+    def _awaiting(order_uuid, statuses):
+        order = Order.objects.select_for_update().filter(uuid=order_uuid).first()
+        if order is None:
+            raise ValidationError("Commande introuvable.")
+        if order.status not in statuses:
+            raise ValidationError(f"Cette commande est déjà {STATUS_LABELS.get(order.status, order.status)}.")
+        return order
 
     @staticmethod
     def ship(order_uuid, carrier, tracking_number="", tracking_url="", notify=True):
@@ -135,7 +170,7 @@ class OrderService:
         order = Order.objects.filter(uuid=order_uuid).first()
         if order is None:
             raise ValidationError("Commande introuvable.")
-        if order.status in ("pending", "cancelled"):
+        if order.status in ("awaiting_validation", "pending", "cancelled"):
             raise ValidationError("Cette commande n'est pas payée : elle ne peut pas être expédiée.")
         if carrier not in CARRIERS:
             raise ValidationError(f"Transporteur inconnu : {carrier}")

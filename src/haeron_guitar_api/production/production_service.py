@@ -115,7 +115,7 @@ class ProductionService:
             .filter(linked__lt=F("quantity"))
         )
         orders = list(
-            Order.objects.exclude(status__in=["cancelled", "completed"])
+            Order.objects.exclude(status__in=["awaiting_validation", "cancelled", "completed"])
             .filter(Exists(unserved_line))
             .select_related("user")
             .prefetch_related("order_items__instruments", "order_items__parts")

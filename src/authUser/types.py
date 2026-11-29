@@ -5,6 +5,7 @@ import strawberry
 class AccountType:
     username: str
     email: str
+    phone: str
     # new address waiting for the click on its confirmation link
     pending_email: str | None
     mfa_enabled: bool

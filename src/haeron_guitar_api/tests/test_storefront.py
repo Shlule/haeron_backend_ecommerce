@@ -1,4 +1,5 @@
 import pytest
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 
@@ -24,9 +25,9 @@ CUSTOMER = {
 }
 
 
-def run(query, **variables):
+def run(query, as_user=None, **variables):
     request = RequestFactory().post("/graphql/")
-    request.user = AnonymousUser()
+    request.user = as_user or AnonymousUser()
     return schema.execute_sync(query, variable_values=variables, context_value={"request": request})
 
 
@@ -148,7 +149,7 @@ def test_place_order_closes_the_cart(case):
     key = cart["cartKey"]
     idempotency = "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
     order = run(ORDER, input={**CUSTOMER, "idempotencyKey": idempotency, "cartKey": key}).data["placeOrder"]
-    assert (order["status"], order["total"], order["items"][0]["quantity"]) == ("pending", 30, 2)
+    assert (order["status"], order["total"], order["items"][0]["quantity"]) == ("awaiting_validation", 30, 2)
     assert len(order["reference"]) == 8
     # same key : same order, the cart is now empty
     again = run(ORDER, input={**CUSTOMER, "idempotencyKey": idempotency, "cartKey": key}).data["placeOrder"]
@@ -158,6 +159,27 @@ def test_place_order_closes_the_cart(case):
     assert shown["city"] == "Paris"
     saved = Order.objects.get(uuid=order["id"])
     assert saved.terms_accepted_at and saved.colour_terms_accepted_at
+
+
+def test_a_logged_in_order_is_in_my_orders(case):
+    alice = get_user_model().objects.create_user(username="alice", email="alice@example.com", password="x")
+    strings = {"productId": str(case["strings"].uuid)}
+
+    def order(customer_email, user=None, idempotency="3f2504e0-4f89-11d3-9a0c-0305e82c3301"):
+        key = run(ADD, input=strings).data["addToCart"]["cartKey"]
+        result = run(ORDER, as_user=user, input={**CUSTOMER, "email": customer_email, "idempotencyKey": idempotency, "cartKey": key})
+        assert run(CART, key=key).data["shopCart"]["count"] == 0
+        return result.data["placeOrder"]["id"]
+
+    # before her account, as a guest with her e-mail ; then someone else ; then logged in, with the cart of her browser
+    guest = order("ALICE@example.com", idempotency="3f2504e0-4f89-11d3-9a0c-0305e82c3302")
+    order("bob@example.com", idempotency="3f2504e0-4f89-11d3-9a0c-0305e82c3303")
+    logged_in = order("alice@example.com", user=alice)
+    assert Order.objects.get(uuid=logged_in).user == alice
+
+    mine = run("{ shopMyOrders }", as_user=alice).data["shopMyOrders"]
+    assert [o["id"] for o in mine] == [logged_in, guest]
+    assert run("{ shopMyOrders }").errors
 
 
 @pytest.mark.parametrize("box", ["acceptedTerms", "acceptedColourTerms"])
