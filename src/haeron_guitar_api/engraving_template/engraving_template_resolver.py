@@ -24,12 +24,13 @@ class EngravingTemplateBulkDeleteResult:
 @strawberry.type
 class EngravingTemplateQuery:
 
-    @strawberry.field(permission_classes=[IsAuthenticated])
+    # staff only : the "security" templates list where the hidden codes are engraved
+    @strawberry.field(permission_classes=[IsAuthenticated, HasRole("superadmin", "admin", "production_manager", "rnd")])
     def engraving_template(self, uuid: UUID) -> EngravingTemplateGQLType:
         template = EngravingTemplateService.get(uuid)
         return template
 
-    @strawberry.field(permission_classes=[IsAuthenticated])
+    @strawberry.field(permission_classes=[IsAuthenticated, HasRole("superadmin", "admin", "production_manager", "rnd")])
     def engraving_templates(
         self,
         mark_type: Optional[str] = None,

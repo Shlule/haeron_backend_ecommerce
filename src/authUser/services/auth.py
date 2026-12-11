@@ -23,12 +23,18 @@ class LoginResult:
 
 
 def authenticate_user(identifier, password):
+    # counted on what is typed too : an unknown address gets locked the same way, so the answers never tell
+    # whether an account exists (same message, same lock, about the same time)
+    typed_key = f"login_failed:{(identifier or '').strip().lower()}"
+    attempts.check(typed_key)
     try:
         user = User.objects.get(Q(username=identifier) | Q(email=identifier))
-
     except User.DoesNotExist:
+        User().set_password(password)  # hashing takes the time a real check would take
+        attempts.failed(typed_key)
         return None
 
+    # and per account : by e-mail or username, it is the same account
     key = f"login_failed:{user.pk}"
     attempts.check(key)
 
@@ -36,8 +42,10 @@ def authenticate_user(identifier, password):
 
     if not user:
         attempts.failed(key)
+        attempts.failed(typed_key)
         return None
     attempts.reset(key)
+    attempts.reset(typed_key)
 
     if not user.emailaddress_set.filter(verified=True).exists():
         raise ValueError("please verified Email")
