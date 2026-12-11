@@ -56,3 +56,15 @@ def test_five_wrong_mfa_codes_lock_the_account(graphql_client, verified_user):
     challenge = login(graphql_client, "Password123!").data["login"]["challenge"]
     result = graphql_client.query(VERIFY, variables={"ch": challenge, "c": pyotp.TOTP(secret).now()}, assert_no_errors=False)
     assert "Too many attempts" in result.errors[0]["message"]
+
+
+@pytest.mark.django_db
+def test_an_unknown_address_answers_like_a_real_account(graphql_client, verified_user):
+    """Nothing tells whether an account exists : same message, then the same lock."""
+    for i in range(5):
+        real = login(graphql_client, f"wrong{i}", "bob@test.com").errors[0]["message"]
+        unknown = login(graphql_client, f"wrong{i}", "nobody@test.com").errors[0]["message"]
+        assert real == unknown == "Invalid credentials"
+    real = login(graphql_client, "Password123!", "bob@test.com").errors[0]["message"]
+    unknown = login(graphql_client, "Password123!", "nobody@test.com").errors[0]["message"]
+    assert real == unknown and "Too many attempts" in real
