@@ -7,7 +7,7 @@ from django.utils import timezone
 import logging
 
 
-from ..tag.sdm import validate_plain_sun
+from ..tag.sdm import InvalidMessage, validate_plain_sun
 
 from ..models import Part, PartModel, Factory, InstrumentType, PartBatch, PartNFCIdentity
 from .part_dto import CreatePartDTO, UpdatePartDTO
@@ -365,15 +365,14 @@ class PartService:
                     bytes.fromhex(cmac_hex),
                     tag_key,
                 )
-            except ValueError:
+            except (ValueError, InvalidMessage):  # a wrong CMAC is a failed check, not a server error
                 return False
             if result["read_ctr"] <= identity.last_seen_counter:
                 return False  # rejeu détecté
 
-
-        #TODO - use the last_verified at. 
             identity.last_seen_counter = result["read_ctr"]
-            identity.save(update_fields=["last_seen_counter"])
+            identity.last_verified_at = timezone.now()
+            identity.save(update_fields=["last_seen_counter", "last_verified_at"])
 
         return True
 logger = logging.getLogger(__name__)
