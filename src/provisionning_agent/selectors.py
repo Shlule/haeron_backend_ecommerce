@@ -176,8 +176,9 @@ def build_instrument(instrument):
         # an instrument carries the serial number of its master piece
         serial_number=instrument.master_part.serial_number,
 
+        # every piece of the guitar with its options and its history
         parts=[
-            build_instrument_part(part)
+            build_part_identity(part)
             for part in parts
         ],
 
@@ -202,31 +203,6 @@ def build_instrument(instrument):
             for history in instrument.history.all()
             if not is_private_event(history.title)
         ],
-    )
-
-def build_instrument_part(part):
-    return PartIdentityDTO(
-        uuid=str(part.uuid),
-        serial_number=part.serial_number,
-        is_master=part.is_master,
-
-        part_model=PartModelDTO(
-            uuid=str(part.part_model.uuid),
-            code=part.part_model.code,
-            name=part.part_model.name,
-            part_type=PartTypeDTO(
-                uuid=str(part.part_model.part_type.uuid),
-                name=part.part_model.part_type.name,
-                code=part.part_model.part_type.code,
-            ),
-        ),
-
-        batch=PartBatchDTO(
-            uuid=str(part.batch.uuid),
-            name=part.batch.name,
-            code=part.batch.code,
-            status=part.batch.status,
-        ),
     )
 
 def get_part_for_verification(serial_number: str):
@@ -281,6 +257,16 @@ def get_part_for_verification(serial_number: str):
                         "batch",
                     )
                     .order_by("-is_master", "created_at")
+                ),
+            ),
+
+            # History des pièces de l'instrument
+            Prefetch(
+                "instrument__instrument_parts__history",
+                queryset=(
+                    PartHistory.objects
+                    .select_related("created_by")
+                    .order_by("-created_at")
                 ),
             ),
         )

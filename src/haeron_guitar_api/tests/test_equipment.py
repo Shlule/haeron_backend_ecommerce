@@ -125,4 +125,6 @@ def test_the_certificate_shows_the_equipment_but_not_the_hidden_code(staff, work
     instrument = response["instrument"]
     assert instrument["serial_number"] == sheet["serialNumber"]
     assert [p["serial_number"] for p in instrument["parts"]] == [part.serial_number]
+    # each piece of the guitar comes with its own history, still without the hidden code
+    assert "Réglage" in [h["title"] for h in instrument["parts"][0]["history"]]
     assert instrument["equipment"] == [{"slot": "micros", "label": "Micros", "name": "mic A"}]
